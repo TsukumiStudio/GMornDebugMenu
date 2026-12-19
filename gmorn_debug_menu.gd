@@ -266,6 +266,11 @@ func add_number(label: String, getter: Callable, setter: Callable,
 	spin.step = step
 	spin.value = float(getter.call())
 	row.add_child(spin)
+	# Godot 4.8 は値を変えた次のフレームまで古い文字列を返す。入力中の未確定文字は保つ。
+	spin.value_changed.connect(func(value: float) -> void:
+		var edit := spin.get_line_edit()
+		if not edit.is_editing():
+			edit.text = str(value))
 	var apply := Button.new()
 	apply.text = "決定"
 	apply.focus_mode = Control.FOCUS_NONE

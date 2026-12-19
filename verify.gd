@@ -129,6 +129,12 @@ func _run() -> void:
 	apply.pressed.emit()
 	assert(stored[0] == 500.0, "決めても渡らない: %f" % stored[0])
 
+	await process_frame
+	spin.get_line_edit().text = "625"
+	assert(stored[0] == 500.0, "入力中に数値が渡った")
+	apply.pressed.emit()
+	assert(stored[0] == 625.0, "未確定の入力が古い数値で上書きされた")
+
 	# 板を開き直すと、いまの値へ戻る。
 	stored[0] = 42.0
 	menu.open()
