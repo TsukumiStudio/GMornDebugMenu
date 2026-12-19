@@ -282,7 +282,11 @@ menu.set_category("")
 固定UIは `gmorn_debug_menu_browser.tscn` と `gmorn_debug_menu_remote_row.tscn` で編集できる。
 `verify.sh` は幅240/320/520pxとツリーの開閉を、`verify_remote.py` は階層内からの実際の操作送信を確認する。
 
-停止中のEditor操作は `gmorn_debug_menu_stopped_action.tscn` を利用する外部セクション（GMornGeneral、GMornSave）が持つ。ドック直下には置かない。共通UIは再生中の無効化と二度押し確認を担当する。
+停止中の操作はセクションが持つ。共通の `gmorn_debug_menu_stopped_action.tscn` が再生中の無効化と二度押し確認を担当する。
+
+「プロジェクトを開き直す」は任意のセクション。セクション用のフォルダに `gmorn_restart_section.gd` を付けた Resource を1つ置き、`hide_when_playing` を有効にする。プラグインだけで項目が増えることはない。
+
+旧 GMornGeneral もそのまま使える。移行する作品は既存の .tres のスクリプト参照だけを差し替え、IDと表示名を保つ。重複を避けるため2枚目は作らない。旧パスへの参照がなくなったら GMornGeneral を外せる。
 
 セクションResourceの `hide_when_playing` を有効にすると、再生中は見出し・背景・内容をまとめて隠す。停止すると折りたたみ状態を維持して戻る。
 

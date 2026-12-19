@@ -22,6 +22,7 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	_check_restart_section()
 	var script: GDScript = load(MENU_PATH)
 	_forget_stored_volume()
 
@@ -612,3 +613,25 @@ func _run() -> void:
 	print("知らせ=%s 数=%f 選び=%d" % [str(toggles), stored[0], chosen[0]])
 	print("GMORN DEBUG MENU VERIFY: PASS")
 	quit(0)
+
+func _check_restart_section() -> void:
+	var section := preload("res://addons/gmorn_debug_menu/gmorn_restart_section.gd").new()
+	assert(section.get_script().is_tool(), "再起動のセクションをEditorで実行できない")
+	var control := section.create_control()
+	assert(control.action.is_valid() and control.action_text == "プロジェクトを開き直す",
+		"プロジェクトを開き直す操作が未設定")
+	var playing := [false]
+	var calls := [0]
+	control.is_playing = func() -> bool: return playing[0]
+	control.action = func() -> String:
+		calls[0] += 1
+		return "検証"
+	root.add_child(control)
+	control.get_node("Action").pressed.emit()
+	assert(calls[0] == 1, "停止中の再起動を受け付けない")
+	playing[0] = true
+	control._process(0.0)
+	assert(control.get_node("Action").disabled, "再生中も再起動ボタンを押せる")
+	control.get_node("Action").pressed.emit()
+	assert(calls[0] == 1, "再生中の再起動を受け付けた")
+	control.free()
