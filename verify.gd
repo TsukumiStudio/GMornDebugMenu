@@ -534,6 +534,18 @@ func _run() -> void:
 
 	# 登録していない id を外しても落ちない。
 	dock.unregister_section(&"存在しない")
+	var before_height := dock.get_combined_minimum_size().y
+	var tall := Control.new()
+	tall.custom_minimum_size.y = 3000.0
+	dock.register_section(&"tall", "背の高い節", tall)
+	var filling := Control.new()
+	filling.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	dock.register_section(&"filling", "空きを使う節", filling)
+	await process_frame
+	assert(dock.get_combined_minimum_size().y <= before_height, "節を開くとドックの最小の高さが伸び、窓を押し広げる")
+	assert(dock._sections[&"filling"].panel.size.y >= 240.0, "空きを使う節がほかの節に押されて潰れる")
+	dock._sections[&"filling"].header.button_pressed = false
+	assert(dock._sections[&"filling"].panel.custom_minimum_size.y == 0.0, "畳んだ節が高さを取ったまま")
 	dock.queue_free()
 
 	# .tres 駆動のセクション（gmorn_debug_menu_section.gd / _scanner.gd）。
