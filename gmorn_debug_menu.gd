@@ -14,7 +14,8 @@ const PANEL_GAP := 8.0
 ## 作品のHUDや遷移の幕（数十〜数百の層）より上。低いと板や覆いの上にHUDが重なる。
 const DRAW_LAYER := 1000
 
-const CATEGORY_INDENT := 16
+const PATH_BAR := preload("gmorn_debug_menu_path_bar.tscn")
+const FOLDER := preload("gmorn_debug_menu_folder.tscn")
 
 ## 他の値を並べて置けるように節を切ってある。
 const STORE_SECTION := "gmorn_debug_menu"
@@ -65,8 +66,9 @@ var _bridge_next_id := 0
 var _category := ""
 ## `"親/子" -> 中身の VBoxContainer`。
 var _category_boxes: Dictionary = {}
-## `clear_items()` を跨いで開閉を覚え、足し直しても開いていた分類は開いたまま出す。
-var _category_folded: Dictionary = {}
+## `clear_items()` を跨いで居場所を覚え、足し直しても同じ分類を見せる。
+var _folder := ""
+var _path_bar: Control
 var _bridge_active := false
 
 func _ready() -> void:
@@ -378,9 +380,6 @@ func clear_items() -> void:
 		return
 	# 世代を進め、構えている釦の待ちが明けても消えた釦へ書き込まないようにする。
 	_confirm_generation += 1
-	for path: String in _category_boxes:
-		var fold := (_category_boxes[path] as Node).get_parent().get_parent() as FoldableContainer
-		_category_folded[path] = fold.folded
 	for child in _items.get_children():
 		_items.remove_child(child)
 		child.queue_free()
@@ -388,6 +387,7 @@ func clear_items() -> void:
 	_bridge_next_id = 0
 	_category = ""
 	_category_boxes.clear()
+	_show_folder()
 	if _bridge_active:
 		EngineDebugger.send_message("%s:clear" % BRIDGE_NAME, [])
 
@@ -402,29 +402,48 @@ func _add_item(control: Control) -> void:
 	_category_box(_category).add_child(control)
 	_disable_beat_scale(control)
 
-## 分類ごとの折りたたみの中身（無ければ作る）。分類が空なら `_items` へ直に置く。
+## 分類ごとの中身（無ければ作り、親へフォルダーの釦を足す）。見せるのは居場所の1つだけ。
 func _category_box(path: String) -> VBoxContainer:
-	if path.is_empty():
-		return _items
 	if _category_boxes.has(path):
 		return _category_boxes[path]
-	var parts := path.split("/")
-	var parent := _category_box("/".join(parts.slice(0, parts.size() - 1)))
-	var fold := FoldableContainer.new()
-	fold.title = parts[parts.size() - 1]
-	fold.focus_mode = Control.FOCUS_NONE
-	# 既定は畳む。開くと一覧が長くなり構造が見えない。
-	fold.folded = _category_folded.get(path, true)
-	# 寄せないと、入れ子の見出しが親と同じ列に並び、どこまでが同じ分類か見えない。
-	var indent := MarginContainer.new()
-	indent.add_theme_constant_override("margin_left", CATEGORY_INDENT)
-	fold.add_child(indent)
+	if not path.is_empty():
+		var parts := path.split("/")
+		var folder: Button = FOLDER.instantiate()
+		# 矢印の記号は書体によって豆腐になる。
+		folder.text = ">  " + parts[parts.size() - 1]
+		folder.pressed.connect(open_folder.bind(path))
+		_category_box("/".join(parts.slice(0, parts.size() - 1))).add_child(folder)
+		_disable_beat_scale(folder)
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	indent.add_child(box)
-	parent.add_child(fold)
+	_items.add_child(box)
 	_category_boxes[path] = box
+	_show_folder()
 	return box
+
+## いま見せている分類。項目を足し直している間など、居場所がまだ無ければ近い親。
+func current_folder() -> String:
+	var path := _folder
+	while not path.is_empty() and not _category_boxes.has(path):
+		path = path.substr(0, maxi(path.rfind("/"), 0))
+	return path
+
+## 空でトップへ戻る。
+func open_folder(path: String) -> void:
+	_folder = path
+	_show_folder()
+	if is_instance_valid(_scroll):
+		_scroll.scroll_vertical = 0
+		_layout_panel()
+
+func _show_folder() -> void:
+	var path := current_folder()
+	for key: String in _category_boxes:
+		_category_boxes[key].visible = key == path
+	if is_instance_valid(_path_bar):
+		_path_bar.visible = _category_boxes.keys().any(func(key: String) -> bool: return not key.is_empty())
+		_path_bar.show_path(path.split("/", false))
+		_builtins.visible = path.is_empty()
 
 
 func _bridge_setup() -> void:
@@ -609,7 +628,12 @@ func _build_panel() -> void:
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_panel.add_child(column)
 
-	# 流すのは項目だけ。状況の一行まで流すと、項目が増えたとき押した結果が見えない。
+	_path_bar = PATH_BAR.instantiate()
+	_path_bar.selected.connect(func(depth: int) -> void:
+		open_folder("/".join(current_folder().split("/", false).slice(0, depth))))
+	column.add_child(_path_bar)
+
+	# 流すのは項目だけ。パスと状況の一行まで流すと、項目が増えたとき居場所も押した結果も見えない。
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	# 横も流す。流せないと行の最小幅が枠の最小幅になり、`PanelContainer` が指定を
@@ -629,6 +653,7 @@ func _build_panel() -> void:
 		_build_volume_row()
 	_items.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stack.add_child(_items)
+	_show_folder()
 
 	column.add_child(HSeparator.new())
 

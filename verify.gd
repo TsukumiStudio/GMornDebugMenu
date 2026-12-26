@@ -181,7 +181,7 @@ func _run() -> void:
 	assert(not _is_under(menu._status_label, scrolls[0]), "状況の一行が流れる側に入っている")
 	assert(_is_under(menu._builtins, scrolls[0]), "部品が持つ行が流れる側に入っていない")
 
-	# 分類ごとに折りたたみが立ち、子階層は親の中へ入れ子になる。
+	# 分類はフォルダーになり、居る場所の中身だけが見える。
 	menu.clear_items()
 	menu.set_category("勤務/ランク")
 	var ranked: Button = menu.add_button("ランク釦", func() -> void: pass)
@@ -196,24 +196,30 @@ func _run() -> void:
 	assert(menu.add_control(composed) == composed, "add_control が渡した部品を返さない")
 	menu.set_category("")
 	var loose: Label = menu.add_label("分類なし")
-	var folds: Array = menu._items.find_children("*", "FoldableContainer", true, false)
-	assert(folds.size() == 2, "折りたたみが %d 個" % folds.size())
-	var work_fold: FoldableContainer = folds.filter(func(f: FoldableContainer) -> bool: return f.title == "勤務")[0]
-	var rank_fold: FoldableContainer = folds.filter(func(f: FoldableContainer) -> bool: return f.title == "ランク")[0]
-	assert(_is_under(rank_fold, work_fold), "子の分類が親の折りたたみに入っていない")
-	assert(_is_under(ranked, rank_fold) and _is_under(worked, work_fold) and not _is_under(worked, rank_fold),
-		"項目が自分の分類の折りたたみに入っていない")
-	assert(_is_under(composed, work_fold), "add_control の部品が分類の折りたたみに入っていない")
-	assert(loose.get_parent() == menu._items, "分類なしの項目が折りたたみに入った")
-	assert(work_fold.folded, "折りたたみが既定で開いている")
-	# 開いた分類は足し直しても開いたまま出す。
-	work_fold.folded = false
+	var shown := func(controls: Array) -> Array: return controls.map(func(c: Control) -> bool: return c.is_visible_in_tree())
+	assert(shown.call([loose, worked, composed, ranked, menu._builtins]) == [true, false, false, false, true], "トップでフォルダーの中身まで見える")
+	var folder := func(name: String) -> Button:
+		return menu._items.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == ">  " + name)[0]
+	assert(folder.call("勤務").is_visible_in_tree() and not folder.call("ランク").is_visible_in_tree(), "トップに子のフォルダーまで並ぶ")
+	folder.call("勤務").pressed.emit()
+	assert(shown.call([loose, worked, composed, ranked, menu._builtins]) == [false, true, true, false, false], "潜った先の中身だけにならない")
+	folder.call("ランク").pressed.emit()
+	assert(shown.call([loose, worked, ranked]) == [false, false, true], "2段目へ潜れない")
+	assert(_crumbs(menu._path_bar) == "トップ/勤務/ランク", "パスが %s" % _crumbs(menu._path_bar))
+	assert(not _is_under(menu._path_bar, menu._scroll), "パスが中身と一緒に流れる")
+	# 足し直しても同じ場所に居る。
 	menu.clear_items()
-	menu.set_category("勤務")
-	menu.add_label("足し直し")
+	assert(menu.current_folder().is_empty(), "項目が無いのにフォルダーの中に居る")
+	menu.set_category("勤務/ランク")
+	ranked = menu.add_button("足し直し", func() -> void: pass)
 	menu.set_category("")
-	var again: FoldableContainer = menu._items.find_children("*", "FoldableContainer", true, false)[0]
-	assert(not again.folded, "開いていた分類が足し直しで畳まれた")
+	loose = menu.add_label("分類なし")
+	assert(ranked.is_visible_in_tree() and not loose.is_visible_in_tree(), "足し直すと居場所が戻る")
+	menu._path_bar.get_node("Back").pressed.emit()
+	assert(menu.current_folder() == "勤務", "「戻る」で1つ上へ戻らない")
+	menu.open_folder("勤務/ランク")
+	menu._path_bar.get_node("Crumbs").get_child(0).pressed.emit()
+	assert(loose.is_visible_in_tree() and menu._path_bar.get_node("Back").disabled, "パスの先頭を押してもトップへ戻らない")
 	menu.clear_items()
 
 	# 書体を指定していなくても釦の見た目は板が決め、書体は既定のまま。
@@ -506,14 +512,40 @@ func _run() -> void:
 	assert(_is_under(section_a, dock), "節Aの中身がドックの下に無い")
 	assert(_is_under(section_b, dock), "節Bの中身がドックの下に無い")
 
-	# 見出しの釦は折りたたみも兼ねる。押すと中身の表示が切り替わる。
-	var header_a: Button = section_a.get_parent().get_child(0)
-	assert(header_a.text == "▼  節A", "見出しの文字が %s" % header_a.text)
-	assert(section_a.visible, "はじめから畳まれている")
-	header_a.toggled.emit(false)
-	assert(not section_a.visible, "畳んでも隠れない")
-	header_a.toggled.emit(true)
-	assert(section_a.visible, "開いても表示されない")
+	# トップはフォルダーだけ。押すとその節だけになり、パスで戻る。
+	assert(not section_a.visible and not section_b.visible, "トップで中身まで見える")
+	dock._sections[&"a"].folder.pressed.emit()
+	assert(section_a.visible and not section_b.visible and not dock._sections[&"b"].folder.visible, "開いた節だけにならない")
+	assert(_crumbs(dock._path_bar) == "トップ/節A", "ドックのパスが %s" % _crumbs(dock._path_bar))
+
+	# 中にフォルダーを持つ節は、ドックのパスへつながる。
+	var nested: VBoxContainer = tab_script.new()
+	nested.setup()
+	dock.register_section(&"nested", "実行中", nested)
+	dock.open_section(&"nested")
+	nested.handle_message("gmorn_debug_menu:sync", [[{"id": 1, "kind": "button", "label": "奥", "category": "勤務/ランク"}]])
+	nested.open_folder("勤務/ランク")
+	assert(_crumbs(dock._path_bar) == "トップ/実行中/勤務/ランク" and not nested._path_bar.visible, "中のパスがドックの1本につながらない")
+	dock._path_bar.get_node("Back").pressed.emit()
+	assert(nested.current_folder() == "勤務", "ドックの「戻る」が中のフォルダーへ効かない")
+	dock._path_bar.selected.emit(1)
+	assert(nested.current_folder().is_empty() and nested.visible, "パスで節の先頭へ戻らない")
+	dock._path_bar.get_node("Back").pressed.emit()
+	assert(dock.current_section() == &"" and not nested.visible, "節からトップへ戻らない")
+	dock.unregister_section(&"nested")
+	nested.free()
+
+	# 再生中に隠れる節を開いていたら、その間だけトップを見せる。
+	var stopped_only := Label.new()
+	dock.register_section(&"stopped", "停止中だけ", stopped_only, true)
+	dock.open_section(&"stopped")
+	dock.set_playing(true)
+	assert(not stopped_only.visible and not dock._sections[&"stopped"].folder.visible and dock._sections[&"a"].folder.visible, "再生中に隠れない")
+	dock.set_playing(false)
+	assert(stopped_only.visible, "止めても元の節へ戻らない")
+	dock.unregister_section(&"stopped")
+	assert(dock.current_section() == &"", "外した節に居続ける")
+	stopped_only.free()
 
 	# 同じ id で登録し直すと差し替え、並び順は最後尾へ移る。
 	var section_a2 := Label.new()
@@ -534,18 +566,16 @@ func _run() -> void:
 
 	# 登録していない id を外しても落ちない。
 	dock.unregister_section(&"存在しない")
+	# パスは幅が無いと折り返すので、実際のドックの幅で測る。
+	dock.size = Vector2(320.0, 600.0)
+	await process_frame
 	var before_height := dock.get_combined_minimum_size().y
 	var tall := Control.new()
 	tall.custom_minimum_size.y = 3000.0
 	dock.register_section(&"tall", "背の高い節", tall)
-	var filling := Control.new()
-	filling.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	dock.register_section(&"filling", "空きを使う節", filling)
+	dock.open_section(&"tall")
 	await process_frame
 	assert(dock.get_combined_minimum_size().y <= before_height, "節を開くとドックの最小の高さが伸び、窓を押し広げる")
-	assert(dock._sections[&"filling"].panel.size.y >= 240.0, "空きを使う節がほかの節に押されて潰れる")
-	dock._sections[&"filling"].header.button_pressed = false
-	assert(dock._sections[&"filling"].panel.custom_minimum_size.y == 0.0, "畳んだ節が高さを取ったまま")
 	dock.queue_free()
 
 	# .tres 駆動のセクション（gmorn_debug_menu_section.gd / _scanner.gd）。
@@ -625,6 +655,9 @@ func _run() -> void:
 	print("知らせ=%s 数=%f 選び=%d" % [str(toggles), stored[0], chosen[0]])
 	print("GMORN DEBUG MENU VERIFY: PASS")
 	quit(0)
+
+func _crumbs(path_bar: Control) -> String:
+	return "".join(path_bar.get_node("Crumbs").get_children().map(func(c: Control) -> String: return c.text))
 
 func _check_restart_section() -> void:
 	var section := preload("res://addons/gmorn_debug_menu/gmorn_restart_section.gd").new()

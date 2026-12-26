@@ -10,7 +10,7 @@
 
 ## 動作環境
 
-- Godot 4.5以上（4.7で確認。分類の折りたたみに `FoldableContainer` を使う）
+- Godot 4.5以上（4.7と4.8で確認）
 - [GMornBeat](https://github.com/TsukumiStudio/GMornBeat)（無くても動く。あれば板の中の釦だけ拍動から外す）
 
 画面のない実行（`--headless`）では既定で板を作らない。作らない側でも、項目を足す呼び出しはそのまま通る。
@@ -208,7 +208,7 @@ func _enter_tree() -> void:
 
 | 呼び出し | 効き目 |
 | --- | --- |
-| `register_section(id: StringName, title: String, control: Control)` | `control` を、折りたたみ釦付きの見出し（`title`）と一緒にドックの最後尾へ足す。同じ `id` が既にあれば先に外してから差し替える（**並び順は最後尾へ移る**） |
+| `register_section(id: StringName, title: String, control: Control)` | `title` のフォルダーをドックのトップの最後尾へ足す。押すと `control` だけを見せる。同じ `id` が既にあれば先に外してから差し替える（**並び順は最後尾へ移る**） |
 | `unregister_section(id: StringName)` | 足したセクションを外す。**渡した `control` 自体は消さず、木から外すだけ**に留める。以後の後始末（`queue_free()` など）は呼び出し側が行う。登録していない `id` を渡しても何もしない |
 | `has_section(id: StringName) -> bool` | 登録済みか |
 | `section_ids() -> Array[StringName]` | いま並んでいるセクションの `id` を登録順で返す |
@@ -232,7 +232,7 @@ func _enter_tree() -> void:
         return label
     ```
 
-2. Godotのエディタでこのスクリプトを付けた `Resource`（新規リソース → スクリプトを選ぶ）を作り、`.tres` として保存する。Inspectorの `Title` にドックの見出しを入れる。`Section Id` は空でよい（空なら `.tres` のファイル名から作る。他の置き場と被らない `id` にしたいときだけ指定する）。
+2. Godotのエディタでこのスクリプトを付けた `Resource`（新規リソース → スクリプトを選ぶ）を作り、`.tres` として保存する。Inspectorの `Title` にフォルダーの名前を入れる。`Section Id` は空でよい（空なら `.tres` のファイル名から作る。他の置き場と被らない `id` にしたいときだけ指定する）。
 
 3. その `.tres` を `gmorn_debug_menu/section_dir`（既定 `res://assets/debug_sections/`）へ置く。エディタを開き直す（またはプラグインを入れ直す）と、ドックへセクションとして並ぶ。
 
@@ -246,9 +246,11 @@ section_dir="res://addons/my_project/debug_sections/"
 
 置き場が無い、または `.tres` を1つも置いていないプロジェクトでも落ちない。継承していない `.tres` が同じ置き場に紛れ込んでいても無視する。`register_section()` を直に呼ぶ側（上の1・2）とは独立しており、両方を同時に使ってよい。
 
-各セクションは見出しと中身を同じ背景ボックスで囲み、折りたたむ範囲を示します。見出しの `▼` は展開中、`▶` は折りたたみ中です。見出し全体のクリックで開閉します。
+ドックのトップにはセクションがフォルダーとして並びます。押すとそのセクションだけになり、一番上のパスか「戻る」で戻ります。コードからは `open_section(id)`（空でトップ）で開きます。
 
-セクションの中身に `size_flags_vertical = Control.SIZE_EXPAND_FILL` を指定すると、ドックの空き高さを使います。折りたたみ中は見出しだけの高さになります。中身がドックより高いときはドックの中でスクロールし、ドックや窓は広げません。空き高さを使う節は、開いている間240pxより縮みません。
+中にフォルダーを持つセクションは、`folder_changed` シグナルと `current_folder()` / `open_folder(path)` / `set_path_bar_visible(value)` を持たせると、パスがドックの1本へつながります。
+
+セクションの中身に `size_flags_vertical = Control.SIZE_EXPAND_FILL` を指定すると、ドックの空き高さを使います。中身がドックより高いときはドックの中でスクロールし、ドックや窓は広げません。
 
 `python3 verify_remote.py` は一時プロジェクトのEditorとゲームを両方ヘッドレスで起動し、ドックからの操作が初回・停止後の再実行の両方でゲームへ届くことを検証します。Python 3が必要です。
 
@@ -264,11 +266,11 @@ section_dir="res://addons/my_project/debug_sections/"
 
 Unlicense（パブリックドメイン）。
 
-## 分類で折りたたむ（ゲーム内・Editor）
+## フォルダーで分ける（ゲーム内・Editor）
 
 `set_category("勤務/時刻")` を呼んだ後に登録した項目は、そのフォルダーへ入る。
 `/` で何段でも分類できる。`set_category("")` でルートに戻し、`clear_items()` でも分類をリセットする。
-ゲーム内の板も分類ごとの折りたたみ（`FoldableContainer`）にまとめ、子階層は入れ子にして中身を16px右へ寄せる。同じ分類を間を空けて何度指定しても、最初に出た位置の折りたたみへまとまる。分類が空の項目は折りたたまずに板へ直に置く。折りたたみは既定で畳んで出す。開閉は `clear_items()` をまたいで覚える。
+同じ分類を間を空けて何度指定しても、1つのフォルダーへまとまる。分類が空の項目はトップに置く。
 
 ```gdscript
 menu.set_category("勤務/時刻")
@@ -276,11 +278,13 @@ menu.add_button("現在を0秒にする", reset_work_time)
 menu.set_category("")
 ```
 
-フォルダーを押すとその場で開閉し、子項目を16pxずつインデント表示する。複数のフォルダーを同時に開ける。パンくずは表示しない。
+フォルダーを押すと中へ潜り、そこにある項目と子フォルダーだけを見せる。一番上に「トップ / 勤務 / 時刻」とパスを出し、途中の名前を押すとそこまで、「戻る」で1つ上へ戻る。
+居場所は `clear_items()` やゲームの再実行をまたいで覚える。ゲーム内の板の音量の行はトップにだけ出す。
+コードからは `open_folder("勤務/時刻")`（空でトップ）で開き、`current_folder()` で居場所を読む。
 操作ボタンには項目名を直接表示する。数値変更の「設定」ボタンは文字の幅を確保して表示する。
 項目名と操作欄は上下に配置し、横スクロールせずドック幅に収める。
 固定UIは `gmorn_debug_menu_browser.tscn` と `gmorn_debug_menu_remote_row.tscn` で編集できる。
-`verify.sh` は幅240/320/520pxとツリーの開閉を、`verify_remote.py` は階層内からの実際の操作送信を確認する。
+`verify.sh` は幅240/320/520pxとフォルダーの出入りを、`verify_remote.py` は階層内からの実際の操作送信を確認する。
 
 停止中の操作はセクションが持つ。共通の `gmorn_debug_menu_stopped_action.tscn` が再生中の無効化と二度押し確認を担当する。
 
@@ -288,6 +292,6 @@ menu.set_category("")
 
 旧 GMornGeneral もそのまま使える。移行する作品は既存の .tres のスクリプト参照だけを差し替え、IDと表示名を保つ。重複を避けるため2枚目は作らない。旧パスへの参照がなくなったら GMornGeneral を外せる。
 
-セクションResourceの `hide_when_playing` を有効にすると、再生中は見出し・背景・内容をまとめて隠す。停止すると折りたたみ状態を維持して戻る。
+セクションResourceの `hide_when_playing` を有効にすると、再生中はフォルダーごと隠す。開いている最中に再生したときは、その間だけトップを見せ、止めると戻る。
 
 `add_button(label, action, row_group)` の第3引数に同じ名前を指定すると、同カテゴリのボタンを横一列にまとめる。ゲーム内とEditorの両方に反映する。

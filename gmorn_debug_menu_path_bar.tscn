@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="gmorn_debug_menu_path_bar.gd" id="1"]
+
+[node name="PathBar" type="HBoxContainer"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+script = ExtResource("1")
+
+[node name="Back" type="Button" parent="."]
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+text = "戻る"
+
+[node name="Crumbs" type="HFlowContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 2

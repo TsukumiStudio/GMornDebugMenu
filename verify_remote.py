@@ -31,9 +31,9 @@ func _run() -> void:
 		var deadline := Time.get_ticks_msec() + 10000
 		while not FileAccess.file_exists("res://invoked") and Time.get_ticks_msec() < deadline:
 			if not invoked and tab._session != null and tab._session.is_active():
-				if not tab._items.is_empty() and not tab._expanded.get("検証/操作", false):
-					tab._expanded["検証"] = true
-					tab._toggle_folder("検証/操作")
+				if not tab._items.is_empty() and tab.current_folder() != "検証/操作":
+					dock.open_section(&"process")
+					tab.open_folder("検証/操作")
 				for label in tab._list.find_children("Name", "Label", true, false):
 					var row = label.get_parent()
 					if label.text == "remote_probe" and row.size.y > 0 and tab._list.get_parent().size.y >= row.size.y:

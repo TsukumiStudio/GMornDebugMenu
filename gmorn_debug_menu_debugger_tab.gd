@@ -3,6 +3,8 @@ extends VBoxContainer
 ## 項目一覧を描き、操作をランタイム（`gmorn_debug_menu.gd` の `_bridge_*`）へ送る。
 ## デバッガパネルのタブとドックの両方から使う。ドックはセッションが無くても表示する。
 
+signal folder_changed
+
 const DISCONNECTED_STATUS := "実行中プロセスなし"
 
 var _session: EditorDebuggerSession
@@ -14,8 +16,10 @@ var _rows: Dictionary = {}
 const BROWSER := preload("gmorn_debug_menu_browser.tscn")
 const ROW := preload("gmorn_debug_menu_remote_row.tscn")
 var _items: Array = []
-const BRANCH := preload("gmorn_debug_menu_branch.tscn")
-var _expanded: Dictionary = {}
+const FOLDER := preload("gmorn_debug_menu_folder.tscn")
+var _folder := ""
+var _path_bar: Control
+var _path_bar_allowed := true
 var _browser: Control
 
 func setup(session: EditorDebuggerSession = null) -> void:
@@ -23,6 +27,9 @@ func setup(session: EditorDebuggerSession = null) -> void:
 	add_child(_browser)
 	_list = _browser.get_node("Scroll/Rows")
 	_status_label = _browser.get_node("Status")
+	_path_bar = _browser.get_node("PathBar")
+	_path_bar.selected.connect(func(depth: int) -> void:
+		open_folder("/".join(current_folder().split("/", false).slice(0, depth))))
 	set_session(session)
 
 ## `null` なら未接続として表示する。
@@ -57,12 +64,23 @@ func handle_message(message: String, data: Array) -> void:
 func _rebuild(items: Array) -> void:
 	size_flags_vertical = Control.SIZE_FILL if items.is_empty() else Control.SIZE_EXPAND_FILL
 	_items = items
-	if items.is_empty():
-		_expanded.clear()
 	_render_items()
 
-func _toggle_folder(path: String) -> void:
-	_expanded[path] = not _expanded.get(path, false)
+## 項目は1つ足すごとに届き、再実行では一度空になる。居場所が無い間は近い親を見せ、`_folder` は残す。
+func current_folder() -> String:
+	var path := _folder
+	while not path.is_empty() and not _items.any(func(item: Dictionary) -> bool:
+			return (String(item.get("category", "")) + "/").begins_with(path + "/")):
+		path = path.substr(0, maxi(path.rfind("/"), 0))
+	return path
+
+func open_folder(path: String) -> void:
+	_folder = path
+	_browser.get_node("Scroll").scroll_vertical = 0
+	_render_items()
+
+func set_path_bar_visible(value: bool) -> void:
+	_path_bar_allowed = value
 	_render_items()
 
 func _render_items() -> void:
@@ -70,49 +88,40 @@ func _render_items() -> void:
 		_list.remove_child(child)
 		child.queue_free()
 	_rows.clear()
-	_render_branch("", _list)
+	var path := current_folder()
+	_path_bar.visible = _path_bar_allowed \
+		and _items.any(func(item: Dictionary) -> bool: return not String(item.get("category", "")).is_empty())
+	_path_bar.show_path(path.split("/", false))
+	_render_folder(path)
+	folder_changed.emit()
 
-func _render_branch(path: String, parent: VBoxContainer) -> void:
+func _render_folder(path: String) -> void:
+	var prefix := "" if path.is_empty() else path + "/"
 	var folders: Dictionary = {}
 	for item: Dictionary in _items:
 		var category := String(item.get("category", ""))
-		if category == path:
+		if category == path or not category.begins_with(prefix):
 			continue
-		if not path.is_empty() and not category.begins_with(path + "/"):
-			continue
-		var relative := category if path.is_empty() else category.substr(path.length() + 1)
-		var folder := relative.get_slice("/", 0)
-		if folder.is_empty() or folders.has(folder):
+		var folder := category.trim_prefix(prefix).get_slice("/", 0)
+		if folders.has(folder):
 			continue
 		folders[folder] = true
-		var destination := folder if path.is_empty() else path + "/" + folder
-		var expanded: bool = _expanded.get(destination, false)
-		var row: Control = ROW.instantiate()
-		_prepare_row(row)
-		row.get_node("Name").hide()
-		var button: Button = row.get_node("Actions/Action")
-		button.text = ("▾  " if expanded else "▸  ") + folder
-		button.tooltip_text = folder + (" を閉じる" if expanded else " を開く")
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var button: Button = FOLDER.instantiate()
+		button.text = folder
 		if has_theme_icon("Folder", "EditorIcons"):
 			button.icon = get_theme_icon("Folder", "EditorIcons")
-		button.show()
-		button.pressed.connect(_toggle_folder.bind(destination))
-		parent.add_child(row)
-		if expanded:
-			var branch := BRANCH.instantiate()
-			parent.add_child(branch)
-			_render_branch(destination, branch.get_node("Rows"))
+		button.pressed.connect(open_folder.bind(prefix + folder))
+		_list.add_child(button)
 	var groups: Dictionary = {}
 	for item: Dictionary in _items:
 		if String(item.get("category", "")) == path:
 			var group := String(item.get("row_group", ""))
 			if group.is_empty():
-				_add_row(item, parent)
+				_add_row(item, _list)
 			else:
 				if not groups.has(group):
 					groups[group] = preload("gmorn_debug_menu_button_group.tscn").instantiate()
-					parent.add_child(groups[group])
+					_list.add_child(groups[group])
 				_add_row(item, groups[group])
 
 func _prepare_row(row: Control) -> void:

@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[node name="Folder" type="Button"]
+size_flags_horizontal = 3
+focus_mode = 0
+alignment = 0
+text_overrun_behavior = 3
+clip_text = true

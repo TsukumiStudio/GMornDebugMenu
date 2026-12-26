@@ -1,8 +1,13 @@
 [gd_scene format=3]
 
+[ext_resource type="PackedScene" path="gmorn_debug_menu_path_bar.tscn" id="1"]
+
 [node name="Browser" type="VBoxContainer"]
 size_flags_horizontal = 3
 size_flags_vertical = 3
+
+[node name="PathBar" parent="." instance=ExtResource("1")]
+layout_mode = 2
 
 [node name="Scroll" type="ScrollContainer" parent="."]
 layout_mode = 2
